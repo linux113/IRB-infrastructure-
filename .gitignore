@@ -1,0 +1,19 @@
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+# secrets & runtime state — never commit
+.env
+.env.*
+!.env.example
+/data/
+/storage/
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
+reports/tmp/
+.DS_Store
