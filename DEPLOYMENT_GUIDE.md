@@ -52,3 +52,6 @@ Then run Lighthouse against staging and a manual ASVS L2 review (see `SECURITY_A
 
 ## 9. Not provided by this repository
 Email delivery of enquiries, SIEM integration, malware scanning of uploads (SA-003), WebAuthn (SA-006), horizontal scaling.
+
+## 10. Install note
+`better-sqlite3` 13 ships prebuilt binaries inside the package. If `npm ci` tries to compile it (and fails on a host without access to nodejs.org headers), use `npm ci --ignore-scripts`; the prebuilt `.node` files are used as-is.
