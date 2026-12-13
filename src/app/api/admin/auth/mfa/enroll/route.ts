@@ -6,6 +6,7 @@ import { guard, sessionCookie, upgradeSession } from "@/lib/auth";
 import { json, fail, readJson, safe } from "@/lib/http";
 import { codeSchema } from "@/lib/validation";
 import { audit } from "@/lib/audit";
+import { generateRecoveryCodes } from "@/lib/recovery";
 
 // GET: begin enrolment (stage "enroll" only — reachable only after a correct password)
 export const GET = safe("admin.mfa.enroll.begin", async (req: Request) => {
@@ -29,5 +30,6 @@ export const POST = safe("admin.mfa.enroll.confirm", async (req: Request) => {
   db.prepare("UPDATE users SET mfa_enabled = 1, totp_last_step = ? WHERE id = ?").run(step, g.ctx.user.id);
   const s = upgradeSession(req, g.ctx);
   audit(req, g.ctx.user, "auth.mfa_enrolled");
-  return json({ ok: true, csrf: s.csrf }, 200, { "Set-Cookie": sessionCookie(s.token, s.maxAge) });
+  // Shown exactly once; only keyed hashes are stored.
+  return json({ ok: true, csrf: s.csrf, recoveryCodes: generateRecoveryCodes(g.ctx.user.id) }, 200, { "Set-Cookie": sessionCookie(s.token, s.maxAge) });
 });

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download, Trash2, Upload } from "lucide-react";
 import { api } from "./api";
+import { askConfirm, notify } from "./dialog";
 import type { Field } from "./ResourcePanel";
 
 const IMAGES = ["/images/project-hills.jpg", "/images/project-plains.jpg", "/images/project-city.jpg", "/images/hero-aerial.jpg", "/images/hq-building.jpg", "/images/sustainability.jpg", "/images/careers.jpg"];
@@ -47,7 +48,7 @@ export function EnquiriesPanel({ role }: { role: "admin" | "editor" }) {
           <div className="flex flex-wrap items-center justify-between gap-3"><p className="font-semibold">{r.name} <span className="font-normal text-muted">· {r.email}{r.phone ? ` · ${r.phone}` : ""}</span></p>
             <div className="flex items-center gap-2"><span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] uppercase">{r.type}</span>
               <select aria-label="Status" value={r.status as string} onChange={async (e) => { await api(`/api/admin/enquiries/${r.id}`, { method: "PATCH", body: { status: e.target.value } }); load(); }} className="field !w-auto !py-1.5 text-xs">{["new", "in_progress", "resolved", "spam"].map((s) => <option key={s}>{s}</option>)}</select>
-              {role === "admin" && <button aria-label="Delete" className="p-1.5 text-muted hover:text-red-400" onClick={async () => { if (confirm("Delete enquiry?")) { await api(`/api/admin/enquiries/${r.id}`, { method: "DELETE" }); load(); } }}><Trash2 size={15} /></button>}</div></div>
+              {role === "admin" && <button aria-label="Delete" className="p-1.5 text-muted hover:text-red-400" onClick={async () => { if (await askConfirm("Delete this enquiry?")) { await api(`/api/admin/enquiries/${r.id}`, { method: "DELETE" }); load(); } }}><Trash2 size={15} /></button>}</div></div>
           {/* message is rendered as text (React-escaped) */}
           <p className="mt-3 whitespace-pre-wrap text-sm text-muted">{r.message}</p><p className="mt-2 text-xs text-white/40">{ts(r.created_at as number)}</p>
         </article>))}
@@ -79,7 +80,7 @@ export function DocumentsPanel() {
         <tbody>{rows.map((r) => (
           <tr key={r.id as number} className="border-t border-white/5"><td className="px-4 py-3">{r.title}{r.is_sample ? <span className="ml-2 rounded bg-white/10 px-1.5 text-[10px]">SAMPLE</span> : null}</td><td className="px-4 py-3">{r.category}</td><td className="px-4 py-3">{r.period}</td>
             <td className="px-4 py-3"><label className="flex items-center gap-2"><input type="checkbox" checked={!!r.published} className="accent-orange-500" onChange={async (e) => { await api(`/api/admin/documents/${r.id}`, { method: "PATCH", body: { published: e.target.checked } }); load(); }} /> {r.published ? "Live" : "Draft"}</label></td>
-            <td className="whitespace-nowrap px-4 py-3 text-right"><a aria-label="Download" className="inline-block p-1.5 text-muted hover:text-accent" href={`/api/admin/documents/${r.id}/download`}><Download size={15} /></a><button aria-label="Delete" className="p-1.5 text-muted hover:text-red-400" onClick={async () => { if (confirm("Delete document and file?")) { await api(`/api/admin/documents/${r.id}`, { method: "DELETE" }); load(); } }}><Trash2 size={15} /></button></td></tr>))}
+            <td className="whitespace-nowrap px-4 py-3 text-right"><a aria-label="Download" className="inline-block p-1.5 text-muted hover:text-accent" href={`/api/admin/documents/${r.id}/download`}><Download size={15} /></a><button aria-label="Delete" className="p-1.5 text-muted hover:text-red-400" onClick={async () => { if (await askConfirm("Delete this document and its file?")) { await api(`/api/admin/documents/${r.id}`, { method: "DELETE" }); load(); } }}><Trash2 size={15} /></button></td></tr>))}
           {!rows.length && <tr><td colSpan={5} className="px-4 py-6 text-muted">No documents.</td></tr>}</tbody></table></div></section>
   );
 }
@@ -93,7 +94,7 @@ export function UsersPanel() {
     const r = await api("/api/admin/users", { body: { email: f.get("email"), role: f.get("role"), password: f.get("password") } });
     if (!r.ok) return setMsg(r.data.problems?.join("; ") || r.data.error || "Failed"); (e.target as HTMLFormElement).reset(); load();
   }
-  const patch = async (id: number, body: object) => { const r = await api(`/api/admin/users/${id}`, { method: "PATCH", body }); if (!r.ok) alert(r.data.error || "Failed"); load(); };
+  const patch = async (id: number, body: object) => { const r = await api(`/api/admin/users/${id}`, { method: "PATCH", body }); if (!r.ok) await notify(r.data.error || "Failed"); load(); };
   return (
     <section aria-label="Users"><h2 className="font-heading text-xl font-bold">Users</h2>
       <form onSubmit={create} className="glass mt-4 grid gap-3 rounded-2xl p-5 sm:grid-cols-4" aria-label="Create user">
@@ -117,6 +118,31 @@ export function AuditPanel() {
   );
 }
 
+function RecoveryCodes() {
+  const [remaining, setRemaining] = useState<number | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [msg, setMsg] = useState("");
+  useEffect(() => { api<{ remaining: number }>("/api/admin/auth/recovery").then((r) => r.ok && setRemaining(r.data.remaining)); }, []);
+  async function regen(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setMsg("");
+    const f = new FormData(e.currentTarget);
+    const r = await api<{ recoveryCodes: string[]; remaining: number }>("/api/admin/auth/recovery", { body: { password: f.get("password") } });
+    if (!r.ok) return setMsg(r.status === 429 ? "Too many attempts. Please wait." : "Password is incorrect.");
+    setCodes(r.data.recoveryCodes); setRemaining(r.data.remaining); (e.target as HTMLFormElement).reset();
+  }
+  return (
+    <div className="mt-10"><h2 className="font-heading text-xl font-bold">Recovery codes</h2>
+      <p className="mt-1 text-sm text-muted">Single-use codes for signing in if you lose your authenticator. {remaining !== null && <strong className="text-white">{remaining} unused.</strong>} Generating new codes invalidates all previous ones.</p>
+      <form onSubmit={regen} className="glass mt-4 max-w-md space-y-3 rounded-2xl p-5">
+        <input name="password" type="password" required autoComplete="current-password" placeholder="Confirm with your password" className="field" aria-label="Password" />
+        <button className="btn btn-primary">Generate new codes</button>
+        {msg && <p role="alert" className="text-sm text-red-300">{msg}</p>}
+      </form>
+      {codes && (<div className="glass mt-4 max-w-md rounded-2xl p-5" role="region" aria-label="New recovery codes"><p className="text-sm text-amber-100">Store these now — they will not be shown again.</p><ul className="mt-3 grid grid-cols-2 gap-2 font-mono text-sm tracking-wider">{codes.map((c) => <li key={c}>{c}</li>)}</ul></div>)}
+    </div>
+  );
+}
+
 export function AccountPanel() {
   const [msg, setMsg] = useState("");
   async function change(e: React.FormEvent<HTMLFormElement>) {
@@ -126,6 +152,6 @@ export function AccountPanel() {
   }
   return (
     <section aria-label="Account"><h2 className="font-heading text-xl font-bold">Change password</h2>
-      <form onSubmit={change} className="glass mt-4 max-w-md space-y-3 rounded-2xl p-5"><input name="current" type="password" required autoComplete="current-password" placeholder="Current password" className="field" aria-label="Current password" /><input name="next" type="password" required minLength={12} autoComplete="new-password" placeholder="New password (12+ characters)" className="field" aria-label="New password" /><button className="btn btn-primary">Update password</button>{msg && <p role="status" className="text-sm text-muted">{msg}</p>}</form></section>
+      <form onSubmit={change} className="glass mt-4 max-w-md space-y-3 rounded-2xl p-5"><input name="current" type="password" required autoComplete="current-password" placeholder="Current password" className="field" aria-label="Current password" /><input name="next" type="password" required minLength={12} autoComplete="new-password" placeholder="New password (12+ characters)" className="field" aria-label="New password" /><button className="btn btn-primary">Update password</button>{msg && <p role="status" className="text-sm text-muted">{msg}</p>}</form><RecoveryCodes /></section>
   );
 }

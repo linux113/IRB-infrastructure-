@@ -18,6 +18,9 @@ export const contactSchema = z.strictObject({
 
 export const loginSchema = z.strictObject({ email: z.string().trim().toLowerCase().email().max(254), password: z.string().min(1).max(256) });
 export const codeSchema = z.strictObject({ code: z.string().regex(/^\d{6}$/) });
+// Login second factor: 6-digit TOTP or a single-use recovery code (xxxxx-xxxxx)
+export const mfaLoginSchema = z.strictObject({ code: z.string().trim().regex(/^(\d{6}|[a-hj-km-np-z2-9]{5}-[a-hj-km-np-z2-9]{5})$/i) });
+export const recoverySchema = z.strictObject({ password: z.string().min(1).max(256) });
 export const changePasswordSchema = z.strictObject({ current: z.string().min(1).max(256), next: z.string().min(12).max(128) });
 
 export const newsCreate = z.strictObject({

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
 import config from "../../next.config";
@@ -42,5 +42,19 @@ describe("encryption at rest", () => {
     expect(() => decrypt([v, iv, tag.slice(0, 8), ct].join("."))).toThrow(); // truncated tag
     const flipped = Buffer.from(ct, "base64url"); flipped[0] ^= 1;
     expect(() => decrypt([v, iv, tag, flipped.toString("base64url")].join("."))).toThrow(); // tampered
+  });
+});
+
+describe("production CSP (SA-005)", () => {
+  it("style elements are nonce-only; only inline style attributes remain allowed; no eval", async () => {
+    vi.stubEnv("NODE_ENV", "production"); vi.resetModules();
+    const { proxy: prodProxy } = await import("@/proxy");
+    const csp = prodProxy(r("/"))!.headers.get("content-security-policy")!;
+    vi.unstubAllEnvs(); vi.resetModules();
+    expect(csp).toMatch(/(^|; )style-src 'self' 'nonce-[^']+'(;|$)/);
+    expect(csp).not.toMatch(/(^|; )style-src [^;]*'unsafe-inline'/);
+    expect(csp).toContain("style-src-attr 'unsafe-inline'");
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).toContain("upgrade-insecure-requests");
   });
 });

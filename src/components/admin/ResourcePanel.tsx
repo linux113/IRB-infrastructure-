@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "./api";
+import { askConfirm, notify } from "./dialog";
 
 export interface Field { key: string; label: string; type: "text" | "textarea" | "select" | "number" | "date" | "checkbox"; options?: string[]; adminOnly?: boolean; optional?: boolean; step?: string }
 type Row = Record<string, string | number | null>;
@@ -34,7 +35,7 @@ export default function ResourcePanel({ endpoint, title, fields, columns, role, 
     if (!r.ok) return setMsg(r.data.issues ? r.data.issues.map((i) => `${i.path}: ${i.message}`).join("; ") : r.data.error || "Failed");
     setEdit(null); load();
   }
-  async function del(id: number) { if (!confirm("Delete this item permanently?")) return; const r = await api(`${endpoint}/${id}`, { method: "DELETE" }); if (!r.ok) alert(r.data.error || "Failed"); else load(); }
+  async function del(id: number) { if (!(await askConfirm("Delete this item permanently?"))) return; const r = await api(`${endpoint}/${id}`, { method: "DELETE" }); if (!r.ok) await notify(r.data.error || "Failed"); else load(); }
 
   return (
     <section aria-label={title}>

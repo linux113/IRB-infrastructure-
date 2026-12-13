@@ -23,13 +23,13 @@ npm run build
 cp -r public .next/standalone/public && cp -r .next/static .next/standalone/.next/static
 PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js
 ```
-Run under systemd/PM2/Docker as a non-root user; the DB/upload directories should be mode `0700` and owned by that user. **Run a single instance** (SQLite + in-memory rate limiter, see SA-004) or move to PostgreSQL + Redis before scaling out.
+Run under systemd/PM2/Docker as a non-root user; the DB/upload directories should be mode `0700` and owned by that user. Rate-limit counters, sessions, audit log and recovery codes live in the SQLite file, so several processes on **one host** sharing that file are safe. For **multi-node** deployments move to PostgreSQL + a shared limiter (Redis or edge rate limiting) first (SA-004 residual).
 
 ## 4. First admin
 ```bash
 ADMIN_EMAIL=you@company.com npm run admin:create    # prints a one-time password if none supplied
 ```
-Log in at `/admin/login`; MFA enrolment (TOTP) is mandatory on first login. Lost device: `npm run admin:reset-mfa` (host access required).
+Log in at `/admin/login`; MFA enrolment (TOTP) is mandatory on first login and issues **10 single-use recovery codes** (shown once — store them in a password manager/safe). A lost authenticator can be bypassed with a recovery code; regenerate codes under Admin → Account (password required). If codes are lost too: `npm run admin:reset-mfa` (host access required).
 
 ## 5. Content
 `npm run db:seed` loads clearly-labelled **sample** content on first start. Replace/verify every project, figure, news item and document in the admin CMS; only an administrator can publish or mark content verified. Upload official investor documents as PDFs via Admin → Documents (stored outside `public/`, served through an authorising endpoint). Add real vacancies only under Admin → Jobs; the Careers page shows an honest empty state otherwise.
@@ -50,8 +50,11 @@ BASE_URL=https://staging.example.com ALLOW_REMOTE=1 EXPECT_HTTPS=1 npm run scan:
 ```
 Then run Lighthouse against staging and a manual ASVS L2 review (see `SECURITY_AUDIT.md` §6). Repeat after every dependency update.
 
-## 9. Not provided by this repository
-Email delivery of enquiries, SIEM integration, malware scanning of uploads (SA-003), WebAuthn (SA-006), horizontal scaling.
+## 9. Upload malware scanning (recommended, not bundled)
+The app refuses PDFs with active content (including inside compressed object streams), encrypted PDFs and uninspectable filters, but it ships no antivirus engine. Scan files before publishing, e.g. run `clamdscan` on `UPLOAD_DIR` via inotify/cron and quarantine hits, or put an upload-scanning gateway in front of `/api/admin/documents`.
 
-## 10. Install note
+## 10. Not provided by this repository
+Email delivery of enquiries, SIEM integration, WebAuthn/passkeys, horizontal (multi-node) scaling.
+
+## 11. Install note
 `better-sqlite3` 13 ships prebuilt binaries inside the package. If `npm ci` tries to compile it (and fails on a host without access to nodejs.org headers), use `npm ci --ignore-scripts`; the prebuilt `.node` files are used as-is.

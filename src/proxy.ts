@@ -7,7 +7,9 @@ function csp(nonce: string): string {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isProd ? "" : " 'unsafe-eval'"}`,
-    "style-src 'self' 'unsafe-inline'", // inline style attributes (Framer Motion / R3F canvas sizing)
+    // Production: <style> elements need the per-request nonce; only inline style ATTRIBUTES (React style props from
+    // Framer Motion / next/image / R3F canvas sizing) stay allowed. Dev keeps 'unsafe-inline' for HMR style injection.
+    ...(isProd ? [`style-src 'self' 'nonce-${nonce}'`, "style-src-attr 'unsafe-inline'"] : ["style-src 'self' 'unsafe-inline'"]),
     "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self'",

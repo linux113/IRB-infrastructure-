@@ -14,6 +14,8 @@ export default function AdminLogin() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [qr, setQr] = useState<{ qr: string; secret: string } | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState(false);
 
   // Resume a half-finished login after reload.
   useEffect(() => { (async () => {
@@ -35,10 +37,12 @@ export default function AdminLogin() {
   async function code(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault(); setBusy(true); setErr("");
     const c = String(new FormData(e.currentTarget).get("code") || "").trim();
-    const r = await api<{ csrf: string }>(step === "enroll" ? "/api/admin/auth/mfa/enroll" : "/api/admin/auth/mfa/verify", { body: { code: c } });
+    const r = await api<{ csrf: string; recoveryCodes?: string[] }>(step === "enroll" ? "/api/admin/auth/mfa/enroll" : "/api/admin/auth/mfa/verify", { body: { code: c } });
     setBusy(false);
     if (!r.ok) { if (r.status === 401 && r.data.error === "Authentication required") { setStep("credentials"); return setErr("Session expired. Please sign in again."); } return setErr("Invalid code."); }
-    setCsrf(r.data.csrf); router.replace("/admin");
+    setCsrf(r.data.csrf);
+    if (r.data.recoveryCodes?.length) { setCodes(r.data.recoveryCodes); return; } // show once, then continue
+    router.replace("/admin");
   }
 
   return (
@@ -56,7 +60,19 @@ export default function AdminLogin() {
             <button disabled={busy} className="btn btn-primary w-full">{busy ? <Loader2 className="animate-spin" size={16} /> : "Continue"}</button>
           </form>
         )}
-        {(step === "mfa" || step === "enroll") && (
+        {codes && (
+          <div className="mt-6 space-y-4" role="region" aria-label="Recovery codes">
+            <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100">
+              <p className="font-semibold">Save your recovery codes now</p>
+              <p className="mt-1">Each code works once if you lose your authenticator. They are shown only this time and cannot be retrieved later.</p>
+            </div>
+            <ul className="grid grid-cols-2 gap-2 rounded-xl border border-white/10 bg-black/30 p-4 font-mono text-sm tracking-wider">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
+            <button type="button" className="btn btn-ghost w-full" onClick={() => navigator.clipboard?.writeText(codes.join("\n"))}>Copy codes</button>
+            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="mt-1" /> I have stored these codes somewhere safe.</label>
+            <button type="button" disabled={!saved} className="btn btn-primary w-full disabled:opacity-50" onClick={() => router.replace("/admin")}>Continue to admin</button>
+          </div>
+        )}
+        {!codes && (step === "mfa" || step === "enroll") && (
           <form onSubmit={code} className="mt-6 space-y-4">
             {step === "enroll" && (
               <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm">
@@ -65,7 +81,7 @@ export default function AdminLogin() {
                 {qr ? <div className="mt-3 flex flex-col items-center gap-2"><Image src={qr.qr} alt="TOTP QR code" width={180} height={180} unoptimized className="rounded-lg bg-white p-2" /><code className="break-all text-xs text-muted">{qr.secret}</code></div> : <p className="mt-3 text-muted">Loading…</p>}
               </div>
             )}
-            <div><label htmlFor="code" className="mb-1.5 block text-xs font-semibold text-muted">Authentication code</label><input id="code" name="code" inputMode="numeric" pattern="\d{6}" maxLength={6} required autoComplete="one-time-code" className="field tracking-[.4em]" /></div>
+            <div><label htmlFor="code" className="mb-1.5 block text-xs font-semibold text-muted">{step === "enroll" ? "Authentication code" : "Authentication or recovery code"}</label><input id="code" name="code" inputMode={step === "enroll" ? "numeric" : "text"} maxLength={step === "enroll" ? 6 : 11} required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} className="field tracking-[.25em]" />{step === "mfa" && <p className="mt-1.5 text-[11px] text-muted">Lost your device? Enter one of your single-use recovery codes (xxxxx-xxxxx).</p>}</div>
             {err && <p role="alert" className="text-sm text-red-300">{err}</p>}
             <button disabled={busy} className="btn btn-primary w-full">{busy ? <Loader2 className="animate-spin" size={16} /> : step === "enroll" ? "Enable & sign in" : "Verify"}</button>
           </form>
